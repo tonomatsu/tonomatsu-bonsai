@@ -1,0 +1,49 @@
+name: 盆栽ショップ更新チェック
+
+on:
+  schedule:
+    # 3時間ごと (UTC)。日本時間では 0,3,6,9,12,15,18,21時の17分ごろ
+    - cron: "17 */3 * * *"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+concurrency:
+  group: site-watch
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 前回のスナップショットを復元
+        uses: actions/cache/restore@v4
+        with:
+          path: .site-watch
+          key: site-watch-${{ github.run_id }}
+          restore-keys: site-watch-
+
+      - name: サイトをチェック
+        id: watch
+        run: python3 .github/scripts/site_watch.py .site-watch report.md >> "$GITHUB_OUTPUT"
+
+      - name: スナップショットを保存
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .site-watch
+          key: site-watch-${{ github.run_id }}
+
+      - name: Issue で通知
+        if: steps.watch.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh label create site-update --color 2e7d32 --description "盆栽ショップの更新通知" 2>/dev/null || true
+          gh issue create \
+            --title "🌳 盆栽ショップに更新あり ($(TZ=Asia/Tokyo date '+%Y-%m-%d %H:%M'))" \
+            --body-file report.md \
+            --label site-update \
+            --assignee "${{ github.repository_owner }}"
