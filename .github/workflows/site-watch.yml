@@ -5,6 +5,11 @@ on:
     # 3時間ごと (UTC)。日本時間では 0,3,6,9,12,15,18,21時の17分ごろ
     - cron: "17 */3 * * *"
   workflow_dispatch:
+    inputs:
+      test_notify:
+        description: "テスト通知を送る（サイトの変化に関係なく Issue を作成）"
+        type: boolean
+        default: false
 
 permissions:
   issues: write
@@ -36,14 +41,19 @@ jobs:
           path: .site-watch
           key: site-watch-${{ github.run_id }}
 
+      - name: テスト通知の本文を用意
+        if: inputs.test_notify
+        run: |
+          printf '%s\n\n%s\n' "これは通知のテストです。このメールが届いていれば、サイト更新時にも同じように通知されます。" "このIssueは閉じてかまいません。" > report.md
+
       - name: Issue で通知
-        if: steps.watch.outputs.changed == 'true'
+        if: steps.watch.outputs.changed == 'true' || inputs.test_notify
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh label create site-update --color 2e7d32 --description "盆栽ショップの更新通知" 2>/dev/null || true
           gh issue create \
-            --title "🌳 盆栽ショップに更新あり ($(TZ=Asia/Tokyo date '+%Y-%m-%d %H:%M'))" \
+            --title "${{ inputs.test_notify && '【テスト】' || '' }}🌳 盆栽ショップに更新あり ($(TZ=Asia/Tokyo date '+%Y-%m-%d %H:%M'))" \
             --body-file report.md \
             --label site-update \
             --assignee "${{ github.repository_owner }}"
